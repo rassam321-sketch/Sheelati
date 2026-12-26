@@ -1,0 +1,655 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, role, credits, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "dialectPref": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "support", "user"] },
+        "credits": { "type": "number" },
+        "subscriptionTier": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "credits", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted Gmail administrator record managed by the site owner (max 10 invited admins).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "support", "finance"] },
+        "permissions": { "type": "object" },
+        "active": { "type": "boolean" },
+        "slotNumber": { "type": "number" },
+        "addedBy": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "displayName", "role", "permissions", "active", "slotNumber", "addedBy", "createdAt", "updatedAt"]
+    },
+    "ShaylaProject": {
+      "title": "ShaylaProject",
+      "description": "User-owned Shayla production project and all musical/vocal parameters.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "lyrics": { "type": "string", "maxLength": 12000 },
+        "tashkeelLyrics": { "type": "string", "maxLength": 15000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "regionalStyle": { "type": "string", "maxLength": 60 },
+        "maqam": { "type": "string", "maxLength": 40 },
+        "mood": { "type": "string", "maxLength": 40 },
+        "tempo": { "type": "string", "enum": ["slow", "medium", "fast", "custom"] },
+        "bpm": { "type": "number" },
+        "instruments": { "type": "array" },
+        "vocalProfileId": { "type": "string", "maxLength": 60 },
+        "vocalSettings": { "type": "object" },
+        "productionSettings": { "type": "object" },
+        "lyricsRightsConfirmed": { "type": "boolean" },
+        "selectedPreviewId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["draft", "generating", "previews_ready", "purchased", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "lyrics", "category", "regionalStyle", "maqam", "mood", "tempo", "bpm", "vocalProfileId", "lyricsRightsConfirmed", "status", "createdAt", "updatedAt"]
+    },
+    "SavedLyric": {
+      "title": "SavedLyric",
+      "description": "Poetry or lyrics saved from the AI Lyrics Assistant or uploaded files.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 12000 },
+        "tashkeelContent": { "type": "string", "maxLength": 15000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "wordCount": { "type": "number" },
+        "charCount": { "type": "number" },
+        "meterNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "content", "wordCount", "charCount", "createdAt", "updatedAt"]
+    },
+    "GenerationJob": {
+      "title": "GenerationJob",
+      "description": "AI audio generation job record, provider metadata, per-preview status, and cost tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "musicRequestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "modelId": { "type": "string", "enum": ["lyria-4", "lyria-3.5", "lyria-3-clip-preview", "ace-step-1.5", "acestep-v15-turbo", "acestep-v15-sft", "acestep-v15-base"] },
+        "modelVersion": { "type": "string", "maxLength": 80 },
+        "providerId": { "type": "string", "maxLength": 80 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "providerMode": { "type": "string", "enum": ["demo", "live"] },
+        "engineMode": { "type": "string", "enum": ["hybrid_demo", "real_ai"] },
+        "isTrueSinging": { "type": "boolean" },
+        "selectedVoiceId": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["awaiting_lyria_activation", "queued", "submitted", "pending", "processing", "completed", "partial_failed", "failed", "cancelled"] },
+        "jobStatus": { "type": "string", "enum": ["QUEUED", "SUBMITTED", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED"] },
+        "previewStatuses": { "type": "object" },
+        "estimatedCostUsd": { "type": "number" },
+        "totalDurationMs": { "type": "number" },
+        "promptSummary": { "type": "string", "maxLength": 2000 },
+        "lyrics": { "type": "string", "maxLength": 12000 },
+        "style": { "type": "string", "maxLength": 80 },
+        "vocalSettings": { "type": "object" },
+        "musicSettings": { "type": "object" },
+        "audioUrls": { "type": "array" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerName", "providerMode", "status", "createdAt", "updatedAt"]
+    },
+    "AudioPreview": {
+      "title": "AudioPreview",
+      "description": "One of the three generated audio previews (A, B, or C) for a project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "variant": { "type": "string", "enum": ["A", "B", "C"] },
+        "labelAr": { "type": "string", "maxLength": 160 },
+        "labelEn": { "type": "string", "maxLength": 160 },
+        "styleDescriptionAr": { "type": "string", "maxLength": 600 },
+        "styleDescriptionEn": { "type": "string", "maxLength": 600 },
+        "durationSec": { "type": "number" },
+        "waveform": { "type": "array" },
+        "audioSeed": { "type": "string", "maxLength": 160 },
+        "maqam": { "type": "string", "maxLength": 40 },
+        "bpm": { "type": "number" },
+        "regionalStyle": { "type": "string", "maxLength": 60 },
+        "providerMode": { "type": "string", "enum": ["demo", "live"] },
+        "isSelected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "jobId", "variant", "labelAr", "durationSec", "waveform", "audioSeed", "providerMode", "isSelected", "createdAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Customer order for purchasing a final mastered Shayla.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "previewId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "previewVariant": { "type": "string", "enum": ["A", "B", "C"] },
+        "shaylaTitle": { "type": "string", "maxLength": 160 },
+        "packageId": { "type": "string", "maxLength": 60 },
+        "packageName": { "type": "string", "maxLength": 140 },
+        "subtotalSar": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "vatAmountSar": { "type": "number" },
+        "discountSar": { "type": "number" },
+        "totalSar": { "type": "number" },
+        "currency": { "type": "string", "enum": ["SAR"] },
+        "promoCode": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] },
+        "paymentMode": { "type": "string", "enum": ["demo", "live"] },
+        "gateway": { "type": "string", "maxLength": 40 },
+        "transactionId": { "type": "string", "maxLength": 120 },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "audioMeta": { "type": "object" },
+        "shareToken": { "type": "string", "maxLength": 80 },
+        "downloadCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "previewId", "previewVariant", "shaylaTitle", "packageId", "packageName", "subtotalSar", "vatRate", "vatAmountSar", "discountSar", "totalSar", "currency", "status", "paymentMode", "gateway", "transactionId", "invoiceNumber", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Payment transaction log tied to an order.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "gateway": { "type": "string", "maxLength": 40 },
+        "mode": { "type": "string", "enum": ["demo", "live"] },
+        "transactionId": { "type": "string", "maxLength": 120 },
+        "amountSar": { "type": "number" },
+        "currency": { "type": "string", "enum": ["SAR"] },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderId", "sessionId", "gateway", "mode", "transactionId", "amountSar", "currency", "status", "createdAt", "updatedAt"]
+    },
+    "AudioAsset": {
+      "title": "AudioAsset",
+      "description": "Final downloaded master or private preview audio asset metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "providerId": { "type": "string", "maxLength": 80 },
+        "modelVersion": { "type": "string", "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["preview", "master"] },
+        "listeningOnly": { "type": "boolean" },
+        "mimeType": { "type": "string", "maxLength": 40 },
+        "byteSize": { "type": "number" },
+        "sha256": { "type": "string", "maxLength": 128 },
+        "format": { "type": "string", "enum": ["wav_16", "wav_24", "mp3_320", "flac", "aac", "mp3", "wav"] },
+        "qualityLabel": { "type": "string", "maxLength": 80 },
+        "durationSec": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "format", "qualityLabel", "durationSec", "createdAt"]
+    },
+    "VideoProject": {
+      "title": "VideoProject",
+      "description": "Future-ready V2 video studio draft saved by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "aspectRatio": { "type": "string", "enum": ["16:9", "9:16", "1:1"] },
+        "templateId": { "type": "string", "maxLength": 60 },
+        "captionText": { "type": "string", "maxLength": 300 },
+        "imageCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft_coming_soon"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "aspectRatio", "templateId", "imageCount", "status", "createdAt", "updatedAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Monthly subscription plan record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "maxLength": 60 },
+        "planName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "cancelled", "demo_active"] },
+        "monthlyCredits": { "type": "number" },
+        "priceSar": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "planId", "planName", "status", "monthlyCredits", "priceSar", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User studio notification item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "billing"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "body", "type", "read", "createdAt"]
+    },
+    "AdminSetting": {
+      "title": "AdminSetting",
+      "description": "Platform-wide editable configuration managed by administrators (pricing, VAT, voices, providers, promoCodes, platform).",
+      "type": "object",
+      "properties": {
+        "settingKey": { "type": "string", "maxLength": 60 },
+        "payload": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingKey", "payload", "updatedAt"]
+    },
+    "MusicProviderRecord": {
+      "title": "MusicProviderRecord",
+      "description": "Admin-managed AI music generation provider state and capabilities.",
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "mode": { "type": "string", "enum": ["hybrid_demo", "real_ai"] },
+        "enabled": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "estimatedCostPerPreviewUsd": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "name", "mode", "enabled", "isActive", "updatedAt"]
+    },
+    "VoiceProfileRecord": {
+      "title": "VoiceProfileRecord",
+      "description": "Original licensed synthetic AI voice profile metadata.",
+      "type": "object",
+      "properties": {
+        "voiceId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayNameAr": { "type": "string", "maxLength": 140 },
+        "displayNameEn": { "type": "string", "maxLength": 140 },
+        "vocalRange": { "type": "string", "maxLength": 60 },
+        "licensingStatus": { "type": "string", "enum": ["verified_original_synthetic"] },
+        "availabilityStatus": { "type": "string", "enum": ["active", "beta", "disabled"] },
+        "supportedProviders": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voiceId", "displayNameAr", "licensingStatus", "availabilityStatus", "updatedAt"]
+    },
+    "GenerationPreviewRecord": {
+      "title": "GenerationPreviewRecord",
+      "description": "Per-variant private audio preview tracking metadata for studios and Intelligent Producer (up to 3 independent previews per request with ratings).",
+      "type": "object",
+      "properties": {
+        "previewId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "musicRequestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "promptVersionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "promptVersionNumber": { "type": "number" },
+        "slotNumber": { "type": "number" },
+        "variant": { "type": "string", "enum": ["A", "B", "C"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "musicalStyle": { "type": "string", "maxLength": 60 },
+        "dialect": { "type": "string", "maxLength": 80 },
+        "providerId": { "type": "string", "maxLength": 80 },
+        "providerModel": { "type": "string", "enum": ["lyria-4", "lyria-3.5", "lyria-3-clip-preview"] },
+        "engineMode": { "type": "string", "enum": ["hybrid_demo", "real_ai"] },
+        "isTrueSinging": { "type": "boolean" },
+        "isTrueLyriaAudio": { "type": "boolean" },
+        "isMockTest": { "type": "boolean" },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "audioUrl": { "type": "string", "maxLength": 300 },
+        "mimeType": { "type": "string", "maxLength": 40 },
+        "durationSec": { "type": "number" },
+        "byteSize": { "type": "number" },
+        "estimatedCostUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["awaiting_lyria_activation", "pending", "processing", "ready", "failed", "cancelled"] },
+        "phaseStatus": { "type": "string", "enum": ["ready", "sending_request", "generating_music", "preparing_audio", "completed", "failed"] },
+        "providerInteractionId": { "type": "string", "maxLength": 180 },
+        "sungLyricsTranscript": { "type": "string", "maxLength": 12000 },
+        "rating": { "type": "number" },
+        "isSelected": { "type": "boolean" },
+        "explanationAr": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "jobId", "variant", "providerId", "status", "isSelected", "createdAt"]
+    },
+    "LyricsProjectRecord": {
+      "title": "LyricsProjectRecord",
+      "description": "Structured Arabic poetry project preserving original wording alongside optional Tashkeel analysis.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "originalLyrics": { "type": "string", "maxLength": 12000 },
+        "suggestedTashkeelLyrics": { "type": "string", "maxLength": 15000 },
+        "useApprovedTashkeel": { "type": "boolean" },
+        "detectedDialectAr": { "type": "string", "maxLength": 120 },
+        "estimatedMeterAr": { "type": "string", "maxLength": 160 },
+        "rhymePatternAr": { "type": "string", "maxLength": 160 },
+        "sectionCount": { "type": "number" },
+        "ambiguityCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "originalLyrics", "useApprovedTashkeel", "createdAt", "updatedAt"]
+    },
+    "GenerationSettingRecord": {
+      "title": "GenerationSettingRecord",
+      "description": "Admin-managed generation limits, daily quotas, retries, and private audio retention policy.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "maxLength": 60, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activeProviderId": { "type": "string", "maxLength": 80 },
+        "maxDurationSec": { "type": "number" },
+        "maxSimultaneousJobs": { "type": "number" },
+        "dailyUserQuota": { "type": "number" },
+        "maxRetriesPerPreview": { "type": "number" },
+        "audioRetentionHours": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "activeProviderId", "maxDurationSec", "maxSimultaneousJobs", "dailyUserQuota", "maxRetriesPerPreview", "audioRetentionHours", "updatedAt"]
+    },
+    "StudioDraft": {
+      "title": "StudioDraft",
+      "description": "Auto-saved per-studio 12-step vocal production draft for instant cloud resume.",
+      "type": "object",
+      "properties": {
+        "draftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studioType": { "type": "string", "enum": ["shayla", "song", "zaffa"] },
+        "step": { "type": "number" },
+        "subGenre": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 160 },
+        "lyrics": { "type": "string", "maxLength": 12000 },
+        "zaffaGroomName": { "type": "string", "maxLength": 80 },
+        "zaffaBrideName": { "type": "string", "maxLength": 80 },
+        "zaffaFamilyName": { "type": "string", "maxLength": 80 },
+        "dialect": { "type": "string", "maxLength": 40 },
+        "voiceProfileId": { "type": "string", "maxLength": 80 },
+        "regionalStyle": { "type": "string", "maxLength": 60 },
+        "maqam": { "type": "string", "maxLength": 40 },
+        "mood": { "type": "string", "maxLength": 40 },
+        "bpm": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "preferredFormat": { "type": "string", "enum": ["wav", "mp3"] },
+        "instrumentalOnly": { "type": "boolean" },
+        "preferredProviderId": { "type": "string", "maxLength": 80 },
+        "useApprovedTashkeel": { "type": "boolean" },
+        "selectedVariant": { "type": "string", "enum": ["A", "B", "C"] },
+        "vocalBalance": { "type": "number" },
+        "masteringWarmth": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "draftId",
+        "ownerId",
+        "studioType",
+        "step",
+        "subGenre",
+        "title",
+        "lyrics",
+        "dialect",
+        "voiceProfileId",
+        "regionalStyle",
+        "maqam",
+        "mood",
+        "bpm",
+        "durationSec",
+        "preferredFormat",
+        "instrumentalOnly",
+        "preferredProviderId",
+        "useApprovedTashkeel",
+        "selectedVariant",
+        "vocalBalance",
+        "masteringWarmth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Saved user musical taste memory for the Intelligent Music Producer Studio.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultDialect": { "type": "string", "maxLength": 80 },
+        "preferredWorkTypes": { "type": "array" },
+        "preferredStyles": { "type": "array" },
+        "preferredVocalCharacter": { "type": "string", "maxLength": 60 },
+        "excludedInstruments": { "type": "array" },
+        "preferredFormat": { "type": "string", "enum": ["mp3", "wav"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "MusicRequest": {
+      "title": "MusicRequest",
+      "description": "Intelligent Music Producer request capturing conversational preferences, approved lyrics, and workflow stage.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "workType": { "type": "string", "maxLength": 60 },
+        "musicalStyle": { "type": "string", "maxLength": 60 },
+        "dialect": { "type": "string", "maxLength": 80 },
+        "rhythmEnergy": { "type": "string", "maxLength": 60 },
+        "bpmTarget": { "type": "number" },
+        "vocalCharacter": { "type": "string", "maxLength": 60 },
+        "vocalDelivery": { "type": "string", "maxLength": 60 },
+        "arrangement": { "type": "string", "maxLength": 60 },
+        "includedInstruments": { "type": "array" },
+        "excludedInstruments": { "type": "array" },
+        "approvedLyrics": { "type": "string", "maxLength": 12000 },
+        "durationSec": { "type": "number" },
+        "preferredFormat": { "type": "string", "enum": ["mp3", "wav"] },
+        "stage": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["drafting", "review_ready", "awaiting_lyria_activation", "processing", "completed", "failed"] },
+        "latestPromptVersionId": { "type": "string", "maxLength": 128 },
+        "latestJobId": { "type": "string", "maxLength": 128 },
+        "latestResultId": { "type": "string", "maxLength": 128 },
+        "latestSummaryAr": { "type": "string", "maxLength": 1200 },
+        "specSnapshot": { "type": "object" },
+        "messagesSnapshot": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "ownerId", "title", "stage", "status", "createdAt", "updatedAt"]
+    },
+    "PromptVersion": {
+      "title": "PromptVersion",
+      "description": "Versioned 13-part English production prompt engineered for Google Lyria with verbatim Arabic lyrics.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "musicRequestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionNumber": { "type": "number" },
+        "targetModel": { "type": "string", "enum": ["lyria-4", "lyria-3.5", "lyria-3-clip-preview"] },
+        "fullPromptEn": { "type": "string", "maxLength": 24000 },
+        "summaryAr": { "type": "string", "maxLength": 1200 },
+        "reasonAr": { "type": "string", "maxLength": 300 },
+        "composedBy": { "type": "string", "enum": ["gemini_enriched", "deterministic_gulf_composer"] },
+        "lyricsPreservedVerbatim": { "type": "boolean" },
+        "sections": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "ownerId", "musicRequestId", "versionNumber", "targetModel", "fullPromptEn", "summaryAr", "createdAt"]
+    },
+    "GenerationResult": {
+      "title": "GenerationResult",
+      "description": "Truthful Google Lyria generation output record linked to a music request and generation job.",
+      "type": "object",
+      "properties": {
+        "resultId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "musicRequestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "promptVersionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "modelId": { "type": "string", "enum": ["lyria-4", "lyria-3.5", "lyria-3-clip-preview"] },
+        "status": { "type": "string", "enum": ["awaiting_lyria_activation", "ready", "failed"] },
+        "providerInteractionId": { "type": "string", "maxLength": 180 },
+        "sungLyricsTranscript": { "type": "string", "maxLength": 12000 },
+        "audioAssetId": { "type": "string", "maxLength": 128 },
+        "mimeType": { "type": "string", "maxLength": 40 },
+        "durationSec": { "type": "number" },
+        "byteSize": { "type": "number" },
+        "isTrueLyriaAudio": { "type": "boolean" },
+        "explanationAr": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["resultId", "ownerId", "musicRequestId", "jobId", "promptVersionId", "modelId", "status", "isTrueLyriaAudio", "createdAt"]
+    },
+    "ProviderCapability": {
+      "title": "ProviderCapability",
+      "description": "Verified Google Lyria model capabilities and limitations.",
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activeModel": { "type": "string", "enum": ["lyria-4", "lyria-3.5", "lyria-3-clip-preview"] },
+        "paidGateEnabled": { "type": "boolean" },
+        "models": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "activeModel", "paidGateEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account documents."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted RBAC administrator registry."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ShaylaProject" },
+      "description": "User-owned Shayla production projects."
+    },
+    "/lyrics/{lyricId}": {
+      "schema": { "$ref": "#/entities/SavedLyric" },
+      "description": "User-owned saved Arabic poetry and lyrics."
+    },
+    "/generationJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/GenerationJob" },
+      "description": "AI generation job history and status logs (supports both 12-step studios and Intelligent Producer)."
+    },
+    "/previews/{previewId}": {
+      "schema": { "$ref": "#/entities/AudioPreview" },
+      "description": "Generated A/B/C audio previews tied to projects."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Customer purchase orders and SAR invoices."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Payment gateway transaction records."
+    },
+    "/audioAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/AudioAsset" },
+      "description": "Mastered audio and Lyria generation output metadata."
+    },
+    "/videoProjects/{videoProjectId}": {
+      "schema": { "$ref": "#/entities/VideoProject" },
+      "description": "Future-ready V2 Video Studio drafts."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "Monthly subscription plans."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notifications."
+    },
+    "/adminSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSetting" },
+      "description": "Dynamic platform pricing, voices, providers, promo codes, and maintenance settings."
+    },
+    "/musicProviders/{providerId}": {
+      "schema": { "$ref": "#/entities/MusicProviderRecord" },
+      "description": "Admin-managed Phase 2 AI music provider configuration and status."
+    },
+    "/voiceProfiles/{voiceId}": {
+      "schema": { "$ref": "#/entities/VoiceProfileRecord" },
+      "description": "Standardized original licensed synthetic AI voice profiles."
+    },
+    "/generationPreviews/{previewId}": {
+      "schema": { "$ref": "#/entities/GenerationPreviewRecord" },
+      "description": "Phase 2 per-variant private audio preview tracking and cost records."
+    },
+    "/lyricsProjects/{lyricsProjectId}": {
+      "schema": { "$ref": "#/entities/LyricsProjectRecord" },
+      "description": "Structured Arabic poetry projects preserving original text and optional Tashkeel."
+    },
+    "/generationSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/GenerationSettingRecord" },
+      "description": "Admin-configured generation limits, quotas, retry policies, and retention hours."
+    },
+    "/studioDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/StudioDraft" },
+      "description": "Auto-saved per-user per-studio 12-step vocal production drafts for instant resume."
+    },
+    "/userPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Saved user musical taste memory for the Intelligent Music Producer."
+    },
+    "/musicRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/MusicRequest" },
+      "description": "User-owned Intelligent Music Producer requests and conversational specs."
+    },
+    "/promptVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/PromptVersion" },
+      "description": "Versioned 13-part Lyria production prompts tied to music requests."
+    },
+    "/generationResults/{resultId}": {
+      "schema": { "$ref": "#/entities/GenerationResult" },
+      "description": "Truthful Lyria generation results and multi-turn interaction IDs."
+    },
+    "/providerCapabilities/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderCapability" },
+      "description": "Verified Google Lyria model capability definitions."
+    }
+  }
+}

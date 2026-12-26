@@ -1,0 +1,6 @@
+{
+  "name": "شيلتي | SHEELATI AI",
+  "description": "من كلماتك... إلى شيلة تسمعها وتعيشها — منصة سعودية فاخرة لإنتاج الشيلات الخليجية والسعودية بالذكاء الاصطناعي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-display: "Tajawal", "IBM Plex Sans Arabic", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #0B0C10;
+  --color-charcoal: #12141B;
+  --color-panel: #181B24;
+  --color-hairline: #262A36;
+  --color-gold: #D4A853;
+  --color-gold-light: #E5C17A;
+  --color-gold-deep: #9E7B34;
+  --color-sand: #F5F2EB;
+  --color-sand-muted: #A9A295;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #08090C;
+    color: #F5F2EB;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle Najdi geometric background accent for editorial sections */
+.najdi-grid-subtle {
+  background-image: radial-gradient(rgba(212, 168, 83, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0B0C10;
+}
+::-webkit-scrollbar-thumb {
+  background: #262A36;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3A4052;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

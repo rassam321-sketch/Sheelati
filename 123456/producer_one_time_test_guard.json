@@ -1,0 +1,14 @@
+{
+  "default": {
+    "status": "armed",
+    "armed": true,
+    "authorizedForSingleOperation": true,
+    "maxCalls": 1,
+    "callsUsed": 0,
+    "totalPaidCallsAllTime": 0,
+    "targetModel": "lyria-4",
+    "armedBy": "rassam321@gmail.com (explicit user authorization)",
+    "armedAt": "2026-12-25T13:55:00.000Z",
+    "reasonAr": "تفويض صريح لتنفيذ استدعاء إنتاج حقيقي واحد فقط (1/1) لعمل سَطَّام بن مَسْتُور عبر Google Lyria 4 بتكلفة متوقعة $0.10 وبدون أي إعادة محاولة أو تبديل نموذج."
+  }
+}

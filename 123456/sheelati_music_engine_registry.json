@@ -1,0 +1,24 @@
+{
+  "google_lyria_4": {
+    "providerId": "google_lyria_4",
+    "enabled": true,
+    "totalJobs": 0,
+    "successCount": 0,
+    "failureCount": 0,
+    "cancelledCount": 0,
+    "totalGenerationMs": 0,
+    "avgGenerationMs": 0,
+    "updatedAt": "2026-12-25T21:07:41.831Z"
+  },
+  "ace_step_1_5": {
+    "providerId": "ace_step_1_5",
+    "enabled": true,
+    "totalJobs": 0,
+    "successCount": 0,
+    "failureCount": 0,
+    "cancelledCount": 0,
+    "totalGenerationMs": 0,
+    "avgGenerationMs": 0,
+    "updatedAt": "2026-12-25T21:07:41.832Z"
+  }
+}

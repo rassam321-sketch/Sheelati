@@ -1,0 +1,1020 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function emailDocId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'rassam321@gmail.com';
+    }
+
+    function isInvitedAdmin() {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/admins/$(emailDocId(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/admins/$(emailDocId(request.auth.token.email))).data.active == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isInvitedAdmin();
+    }
+
+    // --- Validation Blueprints (Synchronized verbatim with firebase-blueprint.json) ---
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'credits', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'dialectPref', 'role', 'credits', 'subscriptionTier', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('dialectPref' in data) || (data.dialectPref is string && data.dialectPref.size() <= 40)) &&
+        data.role in ['super_admin', 'admin', 'support', 'finance', 'user'] &&
+        data.credits is number && data.credits >= 0 && data.credits <= 100000 &&
+        (!('subscriptionTier' in data) || (data.subscriptionTier is string && data.subscriptionTier.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'permissions', 'active', 'slotNumber', 'addedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'permissions', 'active', 'slotNumber', 'addedBy', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == adminId && isValidId(data.id) &&
+        data.email is string && data.email.size() >= 6 && data.email.size() <= 180 &&
+        data.email.lower().matches('^[a-z0-9._%+\\-]+@gmail\\.com$') &&
+        emailDocId(data.email) == adminId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'support', 'finance'] &&
+        data.permissions is map &&
+        data.active is bool &&
+        data.slotNumber is int && data.slotNumber >= 1 && data.slotNumber <= 10 &&
+        data.addedBy is string && data.addedBy.size() <= 180 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'lyrics', 'category', 'regionalStyle', 'maqam', 'mood',
+          'tempo', 'bpm', 'vocalProfileId', 'lyricsRightsConfirmed', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'lyrics', 'tashkeelLyrics', 'category', 'regionalStyle', 'maqam', 'mood',
+          'tempo', 'bpm', 'instruments', 'vocalProfileId', 'vocalSettings', 'productionSettings',
+          'lyricsRightsConfirmed', 'selectedPreviewId', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.lyrics is string && data.lyrics.size() >= 1 && data.lyrics.size() <= 12000 &&
+        (!('tashkeelLyrics' in data) || (data.tashkeelLyrics is string && data.tashkeelLyrics.size() <= 15000)) &&
+        data.category is string && data.category.size() <= 60 &&
+        data.regionalStyle is string && data.regionalStyle.size() <= 60 &&
+        data.maqam is string && data.maqam.size() <= 40 &&
+        data.mood is string && data.mood.size() <= 40 &&
+        data.tempo in ['slow', 'medium', 'fast', 'custom'] &&
+        data.bpm is number && data.bpm >= 50 && data.bpm <= 200 &&
+        (!('instruments' in data) || (data.instruments is list && data.instruments.size() <= 12)) &&
+        data.vocalProfileId is string && data.vocalProfileId.size() <= 60 &&
+        (!('vocalSettings' in data) || data.vocalSettings is map) &&
+        (!('productionSettings' in data) || data.productionSettings is map) &&
+        data.lyricsRightsConfirmed is bool &&
+        (!('selectedPreviewId' in data) || (data.selectedPreviewId is string && data.selectedPreviewId.size() <= 128)) &&
+        data.status in ['draft', 'generating', 'previews_ready', 'purchased', 'failed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLyric(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'content', 'wordCount', 'charCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'projectId', 'title', 'content', 'tashkeelContent', 'category', 'wordCount', 'charCount', 'meterNotes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+        (!('tashkeelContent' in data) || (data.tashkeelContent is string && data.tashkeelContent.size() <= 15000)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+        data.wordCount is number && data.wordCount >= 0 &&
+        data.charCount is number && data.charCount >= 0 &&
+        (!('meterNotes' in data) || (data.meterNotes is string && data.meterNotes.size() <= 2000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGenerationJob(data) {
+      return data.keys().hasAll(['ownerId', 'providerName', 'providerMode', 'status', 'createdAt', 'updatedAt']) &&
+        (('projectId' in data) || ('musicRequestId' in data)) &&
+        data.keys().hasOnly([
+          'ownerId', 'userId', 'projectId', 'musicRequestId', 'promptVersionId', 'modelId', 'modelVersion',
+          'providerId', 'providerName', 'providerMode', 'engineMode',
+          'isTrueSinging', 'userApproved', 'paidGateEnabled', 'selectedVoiceId',
+          'status', 'jobStatus', 'phaseStatus', 'previewSlot', 'previewId', 'isMockTest',
+          'providerFallbackUsed', 'previewStatuses', 'estimatedCostUsd', 'actualCostUsd',
+          'totalDurationMs', 'promptSummary', 'statusMessageAr', 'errorMessage',
+          'lyrics', 'style', 'vocalSettings', 'musicSettings', 'audioUrls', 'completedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        (!('userId' in data) || (isValidId(data.userId) && data.userId == data.ownerId)) &&
+        (!('projectId' in data) || isValidId(data.projectId)) &&
+        (!('musicRequestId' in data) || isValidId(data.musicRequestId)) &&
+        (!('promptVersionId' in data) || isValidId(data.promptVersionId)) &&
+        (!('modelId' in data) || data.modelId in [
+          'lyria-4', 'lyria-3.5', 'lyria-3-clip-preview',
+          'ace-step-1.5', 'acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base'
+        ]) &&
+        (!('modelVersion' in data) || (data.modelVersion is string && data.modelVersion.size() <= 80)) &&
+        (!('providerId' in data) || (data.providerId is string && data.providerId.size() <= 80)) &&
+        data.providerName is string && data.providerName.size() <= 120 &&
+        data.providerMode in ['demo', 'live'] &&
+        (!('engineMode' in data) || data.engineMode in ['hybrid_demo', 'real_ai']) &&
+        (!('isTrueSinging' in data) || data.isTrueSinging is bool) &&
+        (!('userApproved' in data) || data.userApproved is bool) &&
+        (!('paidGateEnabled' in data) || data.paidGateEnabled is bool) &&
+        (!('selectedVoiceId' in data) || (data.selectedVoiceId is string && data.selectedVoiceId.size() <= 80)) &&
+        data.status in [
+          'awaiting_lyria_activation', 'queued', 'submitted', 'pending', 'processing',
+          'completed', 'partial_failed', 'failed', 'cancelled'
+        ] &&
+        (!('jobStatus' in data) || data.jobStatus in ['QUEUED', 'SUBMITTED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED']) &&
+        (!('phaseStatus' in data) || data.phaseStatus in ['ready', 'sending_request', 'generating_music', 'preparing_audio', 'completed', 'failed']) &&
+        (!('previewSlot' in data) || (data.previewSlot is int && data.previewSlot >= 1 && data.previewSlot <= 3)) &&
+        (!('previewId' in data) || isValidId(data.previewId)) &&
+        (!('isMockTest' in data) || data.isMockTest is bool) &&
+        (!('providerFallbackUsed' in data) || data.providerFallbackUsed is bool) &&
+        (!('previewStatuses' in data) || data.previewStatuses is map) &&
+        (!('estimatedCostUsd' in data) || (data.estimatedCostUsd is number && data.estimatedCostUsd >= 0 && data.estimatedCostUsd <= 100)) &&
+        (!('actualCostUsd' in data) || (data.actualCostUsd is number && data.actualCostUsd >= 0 && data.actualCostUsd <= 100)) &&
+        (!('totalDurationMs' in data) || (data.totalDurationMs is number && data.totalDurationMs >= 0)) &&
+        (!('promptSummary' in data) || (data.promptSummary is string && data.promptSummary.size() <= 2000)) &&
+        (!('statusMessageAr' in data) || (data.statusMessageAr is string && data.statusMessageAr.size() <= 1000)) &&
+        (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500)) &&
+        (!('lyrics' in data) || (data.lyrics is string && data.lyrics.size() <= 12000)) &&
+        (!('style' in data) || (data.style is string && data.style.size() <= 80)) &&
+        (!('vocalSettings' in data) || data.vocalSettings is map) &&
+        (!('musicSettings' in data) || data.musicSettings is map) &&
+        (!('audioUrls' in data) || (data.audioUrls is list && data.audioUrls.size() <= 6)) &&
+        (!('completedAt' in data) || data.completedAt is timestamp || (data.completedAt is string && data.completedAt.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPreview(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'jobId', 'variant', 'labelAr',
+          'durationSec', 'waveform', 'audioSeed', 'providerMode', 'isSelected', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'jobId', 'variant', 'labelAr', 'labelEn',
+          'styleDescriptionAr', 'styleDescriptionEn', 'durationSec', 'waveform',
+          'audioSeed', 'maqam', 'bpm', 'regionalStyle', 'providerMode', 'isSelected', 'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isValidId(data.jobId) &&
+        data.variant in ['A', 'B', 'C'] &&
+        data.labelAr is string && data.labelAr.size() <= 160 &&
+        (!('labelEn' in data) || (data.labelEn is string && data.labelEn.size() <= 160)) &&
+        (!('styleDescriptionAr' in data) || (data.styleDescriptionAr is string && data.styleDescriptionAr.size() <= 600)) &&
+        (!('styleDescriptionEn' in data) || (data.styleDescriptionEn is string && data.styleDescriptionEn.size() <= 600)) &&
+        data.durationSec is number && data.durationSec > 0 && data.durationSec <= 600 &&
+        data.waveform is list && data.waveform.size() >= 1 && data.waveform.size() <= 80 && data.waveform[0] is number &&
+        data.audioSeed is string && data.audioSeed.size() <= 160 &&
+        (!('maqam' in data) || (data.maqam is string && data.maqam.size() <= 40)) &&
+        (!('bpm' in data) || (data.bpm is number && data.bpm >= 50 && data.bpm <= 200)) &&
+        (!('regionalStyle' in data) || (data.regionalStyle is string && data.regionalStyle.size() <= 60)) &&
+        data.providerMode in ['demo', 'live'] &&
+        data.isSelected is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'previewId', 'previewVariant', 'shaylaTitle',
+          'packageId', 'packageName', 'subtotalSar', 'vatRate', 'vatAmountSar',
+          'discountSar', 'totalSar', 'currency', 'status', 'paymentMode',
+          'gateway', 'transactionId', 'invoiceNumber', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'previewId', 'previewVariant', 'shaylaTitle',
+          'packageId', 'packageName', 'subtotalSar', 'vatRate', 'vatAmountSar',
+          'discountSar', 'totalSar', 'currency', 'promoCode', 'status', 'paymentMode',
+          'gateway', 'transactionId', 'invoiceNumber', 'audioMeta', 'shareToken', 'downloadCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isValidId(data.previewId) &&
+        data.previewVariant in ['A', 'B', 'C'] &&
+        data.shaylaTitle is string && data.shaylaTitle.size() <= 160 &&
+        data.packageId is string && data.packageId.size() <= 60 &&
+        data.packageName is string && data.packageName.size() <= 140 &&
+        data.subtotalSar is number && data.subtotalSar >= 0 &&
+        data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 0.3 &&
+        data.vatAmountSar is number && data.vatAmountSar >= 0 &&
+        data.discountSar is number && data.discountSar >= 0 &&
+        data.totalSar is number && data.totalSar >= 0 &&
+        data.currency == 'SAR' &&
+        (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40)) &&
+        data.status in ['pending', 'paid', 'failed', 'refunded'] &&
+        data.paymentMode in ['demo', 'live'] &&
+        data.gateway is string && data.gateway.size() <= 40 &&
+        data.transactionId is string && data.transactionId.size() <= 120 &&
+        data.invoiceNumber is string && data.invoiceNumber.size() <= 60 &&
+        (!('audioMeta' in data) || data.audioMeta is map) &&
+        (!('shareToken' in data) || (data.shareToken is string && data.shareToken.size() <= 80)) &&
+        (!('downloadCount' in data) || (data.downloadCount is number && data.downloadCount >= 0)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orderId', 'sessionId', 'gateway', 'mode',
+          'transactionId', 'amountSar', 'currency', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'orderId', 'sessionId', 'gateway', 'mode',
+          'transactionId', 'amountSar', 'currency', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.orderId) &&
+        data.sessionId is string && data.sessionId.size() <= 128 &&
+        data.gateway is string && data.gateway.size() <= 40 &&
+        data.mode in ['demo', 'live'] &&
+        data.transactionId is string && data.transactionId.size() <= 120 &&
+        data.amountSar is number && data.amountSar >= 0 &&
+        data.currency == 'SAR' &&
+        data.status in ['pending', 'paid', 'failed', 'refunded'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAudioAsset(data) {
+      return data.keys().hasAll(['ownerId', 'format', 'qualityLabel', 'durationSec', 'createdAt']) &&
+        ((('projectId' in data) && ('orderId' in data)) || ('musicRequestId' in data)) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'orderId', 'musicRequestId', 'jobId',
+          'assetId', 'providerId', 'modelVersion', 'kind', 'listeningOnly',
+          'mimeType', 'byteSize', 'sha256', 'format', 'qualityLabel', 'durationSec', 'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        (!('projectId' in data) || isValidId(data.projectId)) &&
+        (!('orderId' in data) || isValidId(data.orderId)) &&
+        (!('musicRequestId' in data) || isValidId(data.musicRequestId)) &&
+        (!('jobId' in data) || isValidId(data.jobId)) &&
+        (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128)) &&
+        (!('providerId' in data) || (data.providerId is string && data.providerId.size() <= 80)) &&
+        (!('modelVersion' in data) || (data.modelVersion is string && data.modelVersion.size() <= 80)) &&
+        (!('kind' in data) || data.kind in ['preview', 'master']) &&
+        (!('listeningOnly' in data) || data.listeningOnly is bool) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 40)) &&
+        (!('byteSize' in data) || (data.byteSize is number && data.byteSize >= 0)) &&
+        (!('sha256' in data) || (data.sha256 is string && data.sha256.size() <= 128)) &&
+        data.format in ['wav_16', 'wav_24', 'mp3_320', 'flac', 'aac', 'mp3', 'wav'] &&
+        data.qualityLabel is string && data.qualityLabel.size() <= 80 &&
+        data.durationSec is number && data.durationSec > 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVideoProject(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'aspectRatio', 'templateId', 'imageCount', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'projectId', 'title', 'aspectRatio', 'templateId', 'captionText', 'imageCount', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128)) &&
+        data.title is string && data.title.size() <= 160 &&
+        data.aspectRatio in ['16:9', '9:16', '1:1'] &&
+        data.templateId is string && data.templateId.size() <= 60 &&
+        (!('captionText' in data) || (data.captionText is string && data.captionText.size() <= 300)) &&
+        data.imageCount is number && data.imageCount >= 0 && data.imageCount <= 50 &&
+        data.status == 'draft_coming_soon' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['ownerId', 'planId', 'planName', 'status', 'monthlyCredits', 'priceSar', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'planId', 'planName', 'status', 'monthlyCredits', 'priceSar', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.planId is string && data.planId.size() <= 60 &&
+        data.planName is string && data.planName.size() <= 120 &&
+        data.status in ['active', 'cancelled', 'demo_active'] &&
+        data.monthlyCredits is number && data.monthlyCredits >= 0 &&
+        data.priceSar is number && data.priceSar >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'body', 'type', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'title', 'body', 'type', 'read', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 500 &&
+        data.type in ['info', 'success', 'warning', 'billing'] &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminSetting(data, settingId) {
+      return data.keys().hasAll(['settingKey', 'payload', 'updatedAt']) &&
+        data.keys().hasOnly(['settingKey', 'payload', 'updatedBy', 'updatedAt']) &&
+        data.settingKey is string && data.settingKey == settingId && data.settingKey.size() <= 60 &&
+        data.payload is map &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudioDraft(data, draftId) {
+      return data.keys().hasAll([
+          'draftId', 'ownerId', 'studioType', 'step', 'subGenre', 'title', 'lyrics',
+          'dialect', 'voiceProfileId', 'regionalStyle', 'maqam', 'mood', 'bpm',
+          'durationSec', 'preferredFormat', 'instrumentalOnly', 'preferredProviderId',
+          'useApprovedTashkeel', 'selectedVariant', 'vocalBalance', 'masteringWarmth',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'draftId', 'ownerId', 'studioType', 'step', 'subGenre', 'title', 'lyrics',
+          'zaffaGroomName', 'zaffaBrideName', 'zaffaFamilyName',
+          'dialect', 'voiceProfileId', 'regionalStyle', 'maqam', 'mood', 'bpm',
+          'durationSec', 'preferredFormat', 'instrumentalOnly', 'preferredProviderId',
+          'useApprovedTashkeel', 'selectedVariant', 'vocalBalance', 'masteringWarmth',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.draftId is string && data.draftId == draftId && isValidId(data.draftId) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.studioType in ['shayla', 'song', 'zaffa'] &&
+        data.draftId == ('draft_' + data.ownerId + '_' + data.studioType) &&
+        data.step is int && data.step >= 1 && data.step <= 12 &&
+        data.subGenre is string && data.subGenre.size() <= 60 &&
+        data.title is string && data.title.size() <= 160 &&
+        data.lyrics is string && data.lyrics.size() <= 12000 &&
+        (!('zaffaGroomName' in data) || (data.zaffaGroomName is string && data.zaffaGroomName.size() <= 80)) &&
+        (!('zaffaBrideName' in data) || (data.zaffaBrideName is string && data.zaffaBrideName.size() <= 80)) &&
+        (!('zaffaFamilyName' in data) || (data.zaffaFamilyName is string && data.zaffaFamilyName.size() <= 80)) &&
+        data.dialect is string && data.dialect.size() <= 40 &&
+        data.voiceProfileId is string && data.voiceProfileId.size() <= 80 &&
+        data.regionalStyle is string && data.regionalStyle.size() <= 60 &&
+        data.maqam is string && data.maqam.size() <= 40 &&
+        data.mood is string && data.mood.size() <= 40 &&
+        data.bpm is number && data.bpm >= 68 && data.bpm <= 148 &&
+        data.durationSec is number && data.durationSec >= 30 && data.durationSec <= 300 &&
+        data.preferredFormat in ['wav', 'mp3'] &&
+        data.instrumentalOnly is bool &&
+        data.preferredProviderId is string && data.preferredProviderId.size() <= 80 &&
+        data.useApprovedTashkeel is bool &&
+        data.selectedVariant in ['A', 'B', 'C'] &&
+        data.vocalBalance is number && data.vocalBalance >= 0 && data.vocalBalance <= 100 &&
+        data.masteringWarmth is number && data.masteringWarmth >= 0 && data.masteringWarmth <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreference(data, userId) {
+      return data.keys().hasAll(['uid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'defaultDialect', 'preferredWorkTypes', 'preferredStyles',
+          'preferredVocalCharacter', 'excludedInstruments', 'preferredFormat',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        (!('defaultDialect' in data) || (data.defaultDialect is string && data.defaultDialect.size() <= 80)) &&
+        (!('preferredWorkTypes' in data) || (data.preferredWorkTypes is list && data.preferredWorkTypes.size() <= 12)) &&
+        (!('preferredStyles' in data) || (data.preferredStyles is list && data.preferredStyles.size() <= 12)) &&
+        (!('preferredVocalCharacter' in data) || (data.preferredVocalCharacter is string && data.preferredVocalCharacter.size() <= 60)) &&
+        (!('excludedInstruments' in data) || (data.excludedInstruments is list && data.excludedInstruments.size() <= 12)) &&
+        (!('preferredFormat' in data) || data.preferredFormat in ['mp3', 'wav']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMusicRequest(data, requestId) {
+      return data.keys().hasAll(['requestId', 'ownerId', 'title', 'stage', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'requestId', 'ownerId', 'title', 'workType', 'musicalStyle', 'dialect',
+          'rhythmEnergy', 'bpmTarget', 'vocalCharacter', 'vocalDelivery', 'arrangement',
+          'includedInstruments', 'excludedInstruments', 'approvedLyrics', 'durationSec',
+          'preferredFormat', 'stage', 'status', 'latestPromptVersionId', 'latestJobId',
+          'latestResultId', 'latestSummaryAr', 'specSnapshot', 'messagesSnapshot',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId is string && data.requestId == requestId && isValidId(data.requestId) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('workType' in data) || (data.workType is string && data.workType.size() <= 60)) &&
+        (!('musicalStyle' in data) || (data.musicalStyle is string && data.musicalStyle.size() <= 60)) &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 80)) &&
+        (!('rhythmEnergy' in data) || (data.rhythmEnergy is string && data.rhythmEnergy.size() <= 60)) &&
+        (!('bpmTarget' in data) || (data.bpmTarget is number && data.bpmTarget >= 50 && data.bpmTarget <= 200)) &&
+        (!('vocalCharacter' in data) || (data.vocalCharacter is string && data.vocalCharacter.size() <= 60)) &&
+        (!('vocalDelivery' in data) || (data.vocalDelivery is string && data.vocalDelivery.size() <= 60)) &&
+        (!('arrangement' in data) || (data.arrangement is string && data.arrangement.size() <= 60)) &&
+        (!('includedInstruments' in data) || (data.includedInstruments is list && data.includedInstruments.size() <= 12)) &&
+        (!('excludedInstruments' in data) || (data.excludedInstruments is list && data.excludedInstruments.size() <= 12)) &&
+        (!('approvedLyrics' in data) || (data.approvedLyrics is string && data.approvedLyrics.size() <= 12000)) &&
+        (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 30 && data.durationSec <= 300)) &&
+        (!('preferredFormat' in data) || data.preferredFormat in ['mp3', 'wav']) &&
+        data.stage is string && data.stage.size() >= 1 && data.stage.size() <= 40 &&
+        data.status in ['drafting', 'review_ready', 'awaiting_lyria_activation', 'processing', 'completed', 'failed'] &&
+        (!('latestPromptVersionId' in data) || (data.latestPromptVersionId is string && data.latestPromptVersionId.size() <= 128)) &&
+        (!('latestJobId' in data) || (data.latestJobId is string && data.latestJobId.size() <= 128)) &&
+        (!('latestResultId' in data) || (data.latestResultId is string && data.latestResultId.size() <= 128)) &&
+        (!('latestSummaryAr' in data) || (data.latestSummaryAr is string && data.latestSummaryAr.size() <= 1200)) &&
+        (!('specSnapshot' in data) || data.specSnapshot is map) &&
+        (!('messagesSnapshot' in data) || (data.messagesSnapshot is list && data.messagesSnapshot.size() <= 60)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromptVersion(data, versionId) {
+      return data.keys().hasAll([
+          'versionId', 'ownerId', 'musicRequestId', 'versionNumber',
+          'targetModel', 'fullPromptEn', 'summaryAr', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'versionId', 'ownerId', 'musicRequestId', 'versionNumber',
+          'targetModel', 'fullPromptEn', 'summaryAr', 'reasonAr',
+          'composedBy', 'lyricsPreservedVerbatim', 'sections', 'createdAt'
+        ]) &&
+        data.versionId is string && data.versionId == versionId && isValidId(data.versionId) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.musicRequestId is string && isValidId(data.musicRequestId) &&
+        data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 200 &&
+        data.targetModel in [
+          'lyria-4', 'lyria-3.5', 'lyria-3-clip-preview',
+          'ace-step-1.5', 'acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base'
+        ] &&
+        data.fullPromptEn is string && data.fullPromptEn.size() >= 20 && data.fullPromptEn.size() <= 24000 &&
+        data.summaryAr is string && data.summaryAr.size() >= 1 && data.summaryAr.size() <= 1200 &&
+        (!('reasonAr' in data) || (data.reasonAr is string && data.reasonAr.size() <= 300)) &&
+        (!('composedBy' in data) || data.composedBy in ['gemini_enriched', 'deterministic_gulf_composer', 'ace_step_prompt_engine']) &&
+        (!('lyricsPreservedVerbatim' in data) || data.lyricsPreservedVerbatim is bool) &&
+        (!('sections' in data) || data.sections is map) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGenerationResult(data, resultId) {
+      return data.keys().hasAll([
+          'resultId', 'ownerId', 'musicRequestId', 'jobId', 'promptVersionId',
+          'modelId', 'status', 'isTrueLyriaAudio', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'resultId', 'ownerId', 'musicRequestId', 'jobId', 'promptVersionId',
+          'previewId', 'previewSlot', 'modelId', 'status', 'providerInteractionId',
+          'sungLyricsTranscript', 'audioAssetId', 'mimeType', 'durationSec', 'byteSize',
+          'isTrueLyriaAudio', 'isMockTest', 'providerFallbackUsed', 'explanationAr', 'createdAt'
+        ]) &&
+        data.resultId is string && data.resultId == resultId && isValidId(data.resultId) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.musicRequestId is string && isValidId(data.musicRequestId) &&
+        data.jobId is string && isValidId(data.jobId) &&
+        data.promptVersionId is string && isValidId(data.promptVersionId) &&
+        (!('previewId' in data) || isValidId(data.previewId)) &&
+        (!('previewSlot' in data) || (data.previewSlot is int && data.previewSlot >= 1 && data.previewSlot <= 3)) &&
+        data.modelId in [
+          'lyria-4', 'lyria-3.5', 'lyria-3-clip-preview',
+          'ace-step-1.5', 'acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base'
+        ] &&
+        data.status in ['awaiting_lyria_activation', 'ready', 'failed'] &&
+        (!('providerInteractionId' in data) || (data.providerInteractionId is string && data.providerInteractionId.size() <= 180)) &&
+        (!('sungLyricsTranscript' in data) || (data.sungLyricsTranscript is string && data.sungLyricsTranscript.size() <= 12000)) &&
+        (!('audioAssetId' in data) || (data.audioAssetId is string && data.audioAssetId.size() <= 128)) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 40)) &&
+        (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 600)) &&
+        (!('byteSize' in data) || (data.byteSize is number && data.byteSize >= 0)) &&
+        data.isTrueLyriaAudio is bool &&
+        (!('isMockTest' in data) || data.isMockTest is bool) &&
+        (!('providerFallbackUsed' in data) || data.providerFallbackUsed is bool) &&
+        (!('explanationAr' in data) || (data.explanationAr is string && data.explanationAr.size() <= 1000)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGenerationPreview(data, previewId) {
+      return data.keys().hasAll([
+          'ownerId', 'jobId', 'variant', 'providerId', 'status', 'isSelected', 'createdAt'
+        ]) &&
+        (('projectId' in data) || ('musicRequestId' in data)) &&
+        data.keys().hasOnly([
+          'previewId', 'ownerId', 'projectId', 'musicRequestId', 'jobId',
+          'promptVersionId', 'promptVersionNumber', 'slotNumber', 'variant',
+          'title', 'musicalStyle', 'dialect', 'providerId', 'providerModel',
+          'engineMode', 'isTrueSinging', 'isTrueLyriaAudio', 'isMockTest',
+          'assetId', 'audioUrl', 'mimeType', 'durationSec', 'byteSize',
+          'estimatedCostUsd', 'status', 'phaseStatus', 'providerInteractionId',
+          'sungLyricsTranscript', 'rating', 'isSelected', 'explanationAr',
+          'createdAt', 'updatedAt'
+        ]) &&
+        (!('previewId' in data) || (data.previewId is string && data.previewId == previewId && isValidId(data.previewId))) &&
+        isValidId(data.ownerId) &&
+        (!('projectId' in data) || isValidId(data.projectId)) &&
+        (!('musicRequestId' in data) || isValidId(data.musicRequestId)) &&
+        isValidId(data.jobId) &&
+        (!('promptVersionId' in data) || isValidId(data.promptVersionId)) &&
+        (!('promptVersionNumber' in data) || (data.promptVersionNumber is int && data.promptVersionNumber >= 1 && data.promptVersionNumber <= 200)) &&
+        (!('slotNumber' in data) || (data.slotNumber is int && data.slotNumber >= 1 && data.slotNumber <= 3)) &&
+        data.variant in ['A', 'B', 'C'] &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 160)) &&
+        (!('musicalStyle' in data) || (data.musicalStyle is string && data.musicalStyle.size() <= 60)) &&
+        (!('dialect' in data) || (data.dialect is string && data.dialect.size() <= 80)) &&
+        data.providerId is string && data.providerId.size() <= 80 &&
+        (!('providerModel' in data) || data.providerModel in [
+          'lyria-4', 'lyria-3.5', 'lyria-3-clip-preview',
+          'ace-step-1.5', 'acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base'
+        ]) &&
+        (!('engineMode' in data) || data.engineMode in ['hybrid_demo', 'real_ai']) &&
+        (!('isTrueSinging' in data) || data.isTrueSinging is bool) &&
+        (!('isTrueLyriaAudio' in data) || data.isTrueLyriaAudio is bool) &&
+        (!('isMockTest' in data) || data.isMockTest is bool) &&
+        (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128)) &&
+        (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 300)) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 40)) &&
+        (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 600)) &&
+        (!('byteSize' in data) || (data.byteSize is number && data.byteSize >= 0)) &&
+        (!('estimatedCostUsd' in data) || (data.estimatedCostUsd is number && data.estimatedCostUsd >= 0 && data.estimatedCostUsd <= 100)) &&
+        data.status in ['awaiting_lyria_activation', 'queued', 'submitted', 'pending', 'processing', 'ready', 'failed', 'cancelled'] &&
+        (!('phaseStatus' in data) || data.phaseStatus in ['ready', 'sending_request', 'generating_music', 'preparing_audio', 'completed', 'failed']) &&
+        (!('providerInteractionId' in data) || (data.providerInteractionId is string && data.providerInteractionId.size() <= 180)) &&
+        (!('sungLyricsTranscript' in data) || (data.sungLyricsTranscript is string && data.sungLyricsTranscript.size() <= 12000)) &&
+        (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5)) &&
+        data.isSelected is bool &&
+        (!('explanationAr' in data) || (data.explanationAr is string && data.explanationAr.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidProviderCapability(data, providerId) {
+      return data.keys().hasAll(['providerId', 'activeModel', 'paidGateEnabled', 'updatedAt']) &&
+        data.keys().hasOnly(['providerId', 'activeModel', 'paidGateEnabled', 'models', 'updatedAt']) &&
+        data.providerId is string && data.providerId == providerId && isValidId(data.providerId) &&
+        data.activeModel in [
+          'lyria-4', 'lyria-3.5', 'lyria-3-clip-preview',
+          'ace-step-1.5', 'acestep-v15-turbo', 'acestep-v15-sft', 'acestep-v15-base'
+        ] &&
+        data.paidGateEnabled is bool &&
+        (!('models' in data) || (data.models is list && data.models.size() <= 10)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().role == 'user' &&
+        incoming().credits <= 10 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'dialectPref', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (
+        isAdmin() ||
+        (isVerified() && request.auth.token.email is string && emailDocId(request.auth.token.email) == adminId)
+      );
+      allow list: if isAdmin();
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isBootstrappedAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminId);
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'lyrics', 'tashkeelLyrics', 'category', 'regionalStyle', 'maqam', 'mood',
+            'tempo', 'bpm', 'instruments', 'vocalProfileId', 'vocalSettings', 'productionSettings',
+            'lyricsRightsConfirmed', 'selectedPreviewId', 'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(projectId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /lyrics/{lyricId} {
+      allow get: if isValidId(lyricId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(lyricId) &&
+        isValidLyric(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(lyricId) &&
+        isValidLyric(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'tashkeelContent', 'category', 'wordCount', 'charCount', 'meterNotes', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(lyricId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /generationJobs/{jobId} {
+      allow get: if isValidId(jobId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(jobId) &&
+        isValidGenerationJob(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          ('projectId' in incoming() && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid) ||
+          ('musicRequestId' in incoming() && get(/databases/$(database)/documents/musicRequests/$(incoming().musicRequestId)).data.ownerId == request.auth.uid)
+        );
+      allow update: if isVerified() &&
+        isValidId(jobId) &&
+        isValidGenerationJob(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusMessageAr', 'errorMessage', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(jobId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /previews/{previewId} {
+      allow get: if isValidId(previewId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(previewId) &&
+        isValidPreview(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified() &&
+        isValidId(previewId) &&
+        isValidPreview(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['isSelected']))
+        );
+      allow delete: if isVerified() && isValidId(previewId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && existing().status != 'refunded' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'downloadCount', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update: if isVerified() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orderId == existing().orderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && existing().status != 'refunded' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    match /audioAssets/{assetId} {
+      allow get: if isValidId(assetId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(assetId) &&
+        isValidAudioAsset(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time && (
+          ('orderId' in incoming() && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.ownerId == request.auth.uid) ||
+          ('musicRequestId' in incoming() && get(/databases/$(database)/documents/musicRequests/$(incoming().musicRequestId)).data.ownerId == request.auth.uid)
+        );
+      allow update, delete: if isAdmin() && isValidId(assetId);
+    }
+
+    match /videoProjects/{videoProjectId} {
+      allow get: if isValidId(videoProjectId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(videoProjectId) &&
+        isValidVideoProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(videoProjectId) &&
+        isValidVideoProject(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'aspectRatio', 'templateId', 'captionText', 'imageCount', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(videoProjectId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(subscriptionId) &&
+        isValidSubscription(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(subscriptionId) &&
+        isValidSubscription(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(subscriptionId);
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        (incoming().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+      allow delete: if isVerified() && isValidId(notificationId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /adminSettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId in ['pricing', 'voices', 'platform'] || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidAdminSetting(incoming(), settingId) &&
+        incoming().updatedAt == request.time &&
+        (settingId != 'admin_roster' || (
+          isBootstrappedAdmin() &&
+          'adminIds' in incoming().payload &&
+          incoming().payload.adminIds is list &&
+          incoming().payload.adminIds.size() <= 10
+        ));
+      allow delete: if isBootstrappedAdmin() && isValidId(settingId);
+    }
+
+    match /studioDrafts/{draftId} {
+      allow get: if isValidId(draftId) && isSignedIn() && (
+        isAdmin() ||
+        draftId == ('draft_' + request.auth.uid + '_shayla') ||
+        draftId == ('draft_' + request.auth.uid + '_song') ||
+        draftId == ('draft_' + request.auth.uid + '_zaffa')
+      );
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(draftId) &&
+        isValidStudioDraft(incoming(), draftId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(draftId) &&
+        isValidStudioDraft(incoming(), draftId) &&
+        incoming().draftId == existing().draftId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().studioType == existing().studioType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'step', 'subGenre', 'title', 'lyrics',
+            'zaffaGroomName', 'zaffaBrideName', 'zaffaFamilyName',
+            'dialect', 'voiceProfileId', 'regionalStyle', 'maqam', 'mood', 'bpm',
+            'durationSec', 'preferredFormat', 'instrumentalOnly', 'preferredProviderId',
+            'useApprovedTashkeel', 'selectedVariant', 'vocalBalance', 'masteringWarmth',
+            'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(draftId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /userPreferences/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserPreference(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserPreference(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'defaultDialect', 'preferredWorkTypes', 'preferredStyles',
+            'preferredVocalCharacter', 'excludedInstruments', 'preferredFormat', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /musicRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(requestId) &&
+        isValidMusicRequest(incoming(), requestId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(requestId) &&
+        isValidMusicRequest(incoming(), requestId) &&
+        incoming().requestId == existing().requestId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'workType', 'musicalStyle', 'dialect', 'rhythmEnergy', 'bpmTarget',
+            'vocalCharacter', 'vocalDelivery', 'arrangement', 'includedInstruments',
+            'excludedInstruments', 'approvedLyrics', 'durationSec', 'preferredFormat',
+            'stage', 'status', 'latestPromptVersionId', 'latestJobId', 'latestResultId',
+            'latestSummaryAr', 'specSnapshot', 'messagesSnapshot', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerified() && isValidId(requestId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /promptVersions/{versionId} {
+      allow get: if isValidId(versionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(versionId) &&
+        isValidPromptVersion(incoming(), versionId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        get(/databases/$(database)/documents/musicRequests/$(incoming().musicRequestId)).data.ownerId == request.auth.uid;
+      allow update: if isAdmin() && isValidId(versionId) && isValidPromptVersion(incoming(), versionId);
+      allow delete: if isVerified() && isValidId(versionId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /generationResults/{resultId} {
+      allow get: if isValidId(resultId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(resultId) &&
+        isValidGenerationResult(incoming(), resultId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        get(/databases/$(database)/documents/musicRequests/$(incoming().musicRequestId)).data.ownerId == request.auth.uid;
+      allow update: if isAdmin() && isValidId(resultId) && isValidGenerationResult(incoming(), resultId);
+      allow delete: if isVerified() && isValidId(resultId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /generationPreviews/{previewId} {
+      allow get: if isValidId(previewId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(previewId) &&
+        isValidGenerationPreview(incoming(), previewId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time && (
+          ('projectId' in incoming() && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid) ||
+          ('musicRequestId' in incoming() && get(/databases/$(database)/documents/musicRequests/$(incoming().musicRequestId)).data.ownerId == request.auth.uid)
+        );
+      allow update: if isVerified() &&
+        isValidId(previewId) &&
+        isValidGenerationPreview(incoming(), previewId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().jobId == existing().jobId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['isSelected', 'rating', 'updatedAt']) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time))
+        );
+      allow delete: if isVerified() && isValidId(previewId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /providerCapabilities/{providerId} {
+      allow get: if isValidId(providerId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(providerId) &&
+        isValidProviderCapability(incoming(), providerId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isBootstrappedAdmin() && isValidId(providerId);
+    }
+  }
+}
